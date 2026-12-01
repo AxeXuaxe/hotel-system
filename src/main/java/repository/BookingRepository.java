@@ -11,5 +11,7 @@ public interface BookingRepository {
 
     Optional<Booking> findById(Long id);
 
+    boolean deleteById(Long id);
+
     List<Booking> findBookingsForRoomBetween(Room room, LocalDate from, LocalDate to);
 }

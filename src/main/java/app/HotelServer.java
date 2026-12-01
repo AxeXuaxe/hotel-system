@@ -2,6 +2,7 @@ package app;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import config.ApplicationConfig;
 import domain.Booking;
 import domain.Guest;
 import domain.Room;
@@ -28,6 +29,7 @@ public class HotelServer {
 
     private final HotelService hotelService;
     private final AppMetrics metrics;
+    private final ApplicationConfig config;
     private final HttpServer server;
     private final Map<String, Room> rooms = new LinkedHashMap<>();
     private final AtomicLong guestIds = new AtomicLong(1);
@@ -36,6 +38,7 @@ public class HotelServer {
     public HotelServer(HotelService hotelService, AppMetrics metrics, int port) throws IOException {
         this.hotelService = hotelService;
         this.metrics = metrics;
+        this.config = hotelService.getConfig();
         this.template = loadTemplate();
         this.server = HttpServer.create(new InetSocketAddress(port), 0);
         this.server.createContext("/", this::handle);
@@ -64,7 +67,7 @@ public class HotelServer {
     }
 
     private void addRoom(Long id, String number) {
-        rooms.put(number, new Room(id, number, 2));
+        rooms.put(number, new Room(id, number, config.getMaxGuestsPerRoom()));
     }
 
     private void seedOccupiedRoom() {
@@ -99,6 +102,10 @@ public class HotelServer {
                 createBooking(exchange);
                 return;
             }
+            if ("/bookings/cancel".equals(path) && "POST".equals(method)) {
+                cancelBooking(exchange);
+                return;
+            }
             if ("/bookings".equals(path) && "GET".equals(method)) {
                 findBooking(exchange);
                 return;
@@ -120,6 +127,7 @@ public class HotelServer {
         String roomNumber = form.getOrDefault("roomNumber", "").trim();
         String checkIn = form.getOrDefault("checkIn", "").trim();
         String checkOut = form.getOrDefault("checkOut", "").trim();
+        String rawGuests = form.getOrDefault("guestCount", "1").trim();
 
         if (guestName.isEmpty() || phone.isEmpty() || roomNumber.isEmpty()) {
             hotelService.recordFailedOperation("Guest, room and dates must be provided.");
@@ -135,6 +143,7 @@ public class HotelServer {
 
         LocalDate inDate;
         LocalDate outDate;
+        int guestCount;
         try {
             inDate = LocalDate.parse(checkIn);
             outDate = LocalDate.parse(checkOut);
@@ -143,10 +152,17 @@ public class HotelServer {
             writeHtml(exchange, 400, render("error", "Даты должны быть в формате ГГГГ-ММ-ДД."));
             return;
         }
+        try {
+            guestCount = Integer.parseInt(rawGuests);
+        } catch (NumberFormatException ex) {
+            hotelService.recordFailedOperation("Guest count is not a number");
+            writeHtml(exchange, 400, render("error", "Количество гостей должно быть числом."));
+            return;
+        }
 
         Guest guest = new Guest(guestIds.getAndIncrement(), guestName, phone);
         try {
-            Booking booking = hotelService.createBooking(null, guest, room, inDate, outDate);
+            Booking booking = hotelService.createBooking(null, guest, room, inDate, outDate, guestCount);
             String text = "Бронирование создано. Номер заявки: " + booking.getId()
                     + ", комната " + room.getNumber() + ".";
             writeHtml(exchange, 200, render("ok", text));
@@ -154,6 +170,34 @@ public class HotelServer {
             writeHtml(exchange, 409, render("error", "Номер уже забронирован на выбранные даты."));
         } catch (IllegalArgumentException ex) {
             writeHtml(exchange, 400, render("error", describe(ex)));
+        }
+    }
+
+    private void cancelBooking(HttpExchange exchange) throws IOException {
+        String raw = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        Map<String, String> form = parseForm(raw);
+        String rawId = form.getOrDefault("id", "").trim();
+        String accessKey = form.getOrDefault("accessKey", "");
+        long id;
+        try {
+            id = Long.parseLong(rawId);
+        } catch (NumberFormatException ex) {
+            hotelService.recordFailedOperation("Booking id is not a number");
+            writeHtml(exchange, 400, render("error", "Укажите числовой идентификатор бронирования."));
+            return;
+        }
+        try {
+            hotelService.cancelBooking(id, accessKey);
+            writeHtml(exchange, 200, render("ok", "Бронирование " + id + " отменено администратором."));
+        } catch (IllegalStateException ex) {
+            writeHtml(exchange, 400, render("error", "Ключ администратора не настроен."));
+        } catch (IllegalArgumentException ex) {
+            String message = ex.getMessage() == null ? "" : ex.getMessage();
+            if (message.contains("not found")) {
+                writeHtml(exchange, 404, render("error", "Бронирование не найдено."));
+            } else {
+                writeHtml(exchange, 403, render("error", "Административная отмена отклонена."));
+            }
         }
     }
 
@@ -190,6 +234,15 @@ public class HotelServer {
         if (message.contains("capacity")) {
             return "Вместимость номера должна быть больше нуля.";
         }
+        if (message.contains("Guest count exceeds")) {
+            return "Количество гостей превышает лимит из конфигурации.";
+        }
+        if (message.contains("Stay length")) {
+            return "Срок проживания меньше минимального из конфигурации.";
+        }
+        if (message.contains("Guest count must be positive")) {
+            return "Количество гостей должно быть больше нуля.";
+        }
         return "Некорректные данные бронирования.";
     }
 
@@ -206,6 +259,9 @@ public class HotelServer {
                 .replace("__BOOKINGS__", Long.toString(metrics.bookingsCount()))
                 .replace("__OCCUPIED__", Long.toString(metrics.occupiedCount()))
                 .replace("__BOOKING_ERRORS__", Long.toString(metrics.bookingErrorsCount()))
+                .replace("__ENVIRONMENT__", escape(config.getEnvironment()))
+                .replace("__MAX_GUESTS__", Integer.toString(config.getMaxGuestsPerRoom()))
+                .replace("__MIN_STAY__", Integer.toString(config.getMinStayDays()))
                 .replace("__MESSAGE_BLOCK__", block);
     }
 

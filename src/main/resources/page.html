@@ -81,7 +81,7 @@
 <body>
 <main>
     <h1>Система бронирования отеля</h1>
-    <p class="lead">Операции меняют метрики. Prometheus забирает их со страницы /metrics, Grafana рисует dashboard.</p>
+    <p class="lead">Окружение __ENVIRONMENT__: не больше __MAX_GUESTS__ гостей в номере, минимум __MIN_STAY__ суток. Лимиты читаются из внешнего файла конфигурации.</p>
     __MESSAGE_BLOCK__
     <section class="cards">
         <article class="card"><span>application_operations_total</span><strong>__OPERATIONS__</strong></article>
@@ -100,6 +100,7 @@
                 <input type="hidden" name="guestName" value="Ivan Ivanov">
                 <input type="hidden" name="phone" value="+79990001122">
                 <input type="hidden" name="roomNumber" value="102">
+                <input type="hidden" name="guestCount" value="1">
                 <input type="hidden" name="checkIn" value="2026-12-01">
                 <input type="hidden" name="checkOut" value="2026-12-05">
                 <button type="submit">Успех: номер 102, 1–5 декабря</button>
@@ -108,6 +109,7 @@
                 <input type="hidden" name="guestName" value="Petr Petrov">
                 <input type="hidden" name="phone" value="+79995552211">
                 <input type="hidden" name="roomNumber" value="103">
+                <input type="hidden" name="guestCount" value="1">
                 <input type="hidden" name="checkIn" value="2026-12-01">
                 <input type="hidden" name="checkOut" value="2026-12-05">
                 <button type="submit">Успех: номер 103, 1–5 декабря</button>
@@ -116,6 +118,7 @@
                 <input type="hidden" name="guestName" value="Maria Sokolova">
                 <input type="hidden" name="phone" value="+79997776655">
                 <input type="hidden" name="roomNumber" value="104">
+                <input type="hidden" name="guestCount" value="1">
                 <input type="hidden" name="checkIn" value="2026-12-10">
                 <input type="hidden" name="checkOut" value="2026-12-14">
                 <button type="submit">Успех: номер 104, 10–14 декабря</button>
@@ -124,6 +127,7 @@
                 <input type="hidden" name="guestName" value="Olga Smirnova">
                 <input type="hidden" name="phone" value="+79991112233">
                 <input type="hidden" name="roomNumber" value="101">
+                <input type="hidden" name="guestCount" value="1">
                 <input type="hidden" name="checkIn" value="2026-11-03">
                 <input type="hidden" name="checkOut" value="2026-11-08">
                 <button class="danger" type="submit">Ошибка: номер 101 уже занят</button>
@@ -132,9 +136,28 @@
                 <input type="hidden" name="guestName" value="Ivan Ivanov">
                 <input type="hidden" name="phone" value="+79990001122">
                 <input type="hidden" name="roomNumber" value="102">
+                <input type="hidden" name="guestCount" value="1">
                 <input type="hidden" name="checkIn" value="2026-12-10">
                 <input type="hidden" name="checkOut" value="2026-12-01">
                 <button class="danger" type="submit">Ошибка: дата выезда раньше заезда</button>
+            </form>
+            <form method="post" action="/bookings">
+                <input type="hidden" name="guestName" value="Too Many Guests">
+                <input type="hidden" name="phone" value="+79990000002">
+                <input type="hidden" name="roomNumber" value="102">
+                <input type="hidden" name="guestCount" value="5">
+                <input type="hidden" name="checkIn" value="2026-12-20">
+                <input type="hidden" name="checkOut" value="2026-12-24">
+                <button class="danger" type="submit">Ошибка: 5 гостей больше лимита</button>
+            </form>
+            <form method="post" action="/bookings">
+                <input type="hidden" name="guestName" value="Short Stay">
+                <input type="hidden" name="phone" value="+79990000003">
+                <input type="hidden" name="roomNumber" value="103">
+                <input type="hidden" name="guestCount" value="1">
+                <input type="hidden" name="checkIn" value="2026-12-01">
+                <input type="hidden" name="checkOut" value="2026-12-02">
+                <button class="danger" type="submit">Ошибка: срок 1 сутки меньше минимума</button>
             </form>
             <a class="link-btn danger" href="/bookings?id=999">Ошибка: бронирование 999 не найдено</a>
         </div>
@@ -155,6 +178,7 @@
                             <option>104</option>
                         </select>
                     </label>
+                    <label>Гостей<input type="number" name="guestCount" min="1" value="1" required></label>
                     <label>Заезд<input type="date" name="checkIn" value="2026-12-20" required></label>
                     <label>Выезд<input type="date" name="checkOut" value="2026-12-25" required></label>
                     <div class="wide"><button type="submit">Забронировать</button></div>
@@ -168,6 +192,13 @@
                 <p><button type="submit">Открыть</button></p>
             </form>
             <p class="hint">Успешный поиск увеличивает operations и success. Несуществующий id увеличивает errors.</p>
+            <h2>Административная отмена</h2>
+            <form method="post" action="/bookings/cancel">
+                <label>Идентификатор<input name="id" value="1" required></label>
+                <label>Ключ доступа<input type="password" name="accessKey" autocomplete="off"></label>
+                <p><button class="danger" type="submit">Отменить бронирование</button></p>
+            </form>
+            <p class="hint">Ключ передаётся через APP_ADMIN_TOKEN и не хранится в файлах конфигурации.</p>
         </section>
     </div>
     <footer>

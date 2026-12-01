@@ -1,3 +1,4 @@
+import config.ApplicationConfig;
 import domain.Guest;
 import domain.Room;
 import monitoring.AppMetrics;
@@ -22,7 +23,8 @@ public class HotelMetricsTest {
     @BeforeEach
     void setUp() {
         metrics = AppMetrics.prometheus();
-        hotelService = new HotelService(new InMemoryBookingRepository(), metrics);
+        ApplicationConfig config = new ApplicationConfig("dev", 4, 1, null, "unit-test");
+        hotelService = new HotelService(new InMemoryBookingRepository(), config, metrics);
         room = new Room(10L, "101", 2);
         guest = new Guest(1L, "Ivan Ivanov", "+79990001122");
     }

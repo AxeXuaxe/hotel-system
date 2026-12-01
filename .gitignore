@@ -1,5 +1,8 @@
 target/
 logs/
+
+# Локальные секреты. config/dev.properties и config/test.properties остаются в Git.
+config/local.properties
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

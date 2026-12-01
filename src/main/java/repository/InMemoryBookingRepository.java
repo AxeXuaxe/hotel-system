@@ -32,6 +32,11 @@ public class InMemoryBookingRepository implements BookingRepository {
     }
 
     @Override
+    public boolean deleteById(Long id) {
+        return storage.remove(id) != null;
+    }
+
+    @Override
     public List<Booking> findBookingsForRoomBetween(Room room, LocalDate from, LocalDate to) {
         return storage.values().stream()
                 .filter(b -> b.getRoom() != null && Objects.equals(b.getRoom().getId(), room.getId()))

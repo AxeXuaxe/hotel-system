@@ -1,4 +1,5 @@
 import app.HotelServer;
+import config.ApplicationConfig;
 import monitoring.AppMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +23,8 @@ public class HotelEndpointTest {
     @BeforeEach
     void setUp() throws Exception {
         metrics = AppMetrics.prometheus();
-        HotelService hotelService = new HotelService(new InMemoryBookingRepository(), metrics);
+        ApplicationConfig config = new ApplicationConfig("dev", 4, 1, "test-token", "unit-test");
+        HotelService hotelService = new HotelService(new InMemoryBookingRepository(), config, metrics);
         server = new HotelServer(hotelService, metrics, 0);
         server.start();
         client = HttpClient.newHttpClient();

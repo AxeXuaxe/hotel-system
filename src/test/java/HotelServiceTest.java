@@ -1,3 +1,4 @@
+import config.ApplicationConfig;
 import domain.Booking;
 import domain.Guest;
 import domain.Room;
@@ -22,7 +23,7 @@ public class HotelServiceTest {
     @BeforeEach
     void setUp() {
         InMemoryBookingRepository repo = new InMemoryBookingRepository();
-        hotelService = new HotelService(repo);
+        hotelService = new HotelService(repo, new ApplicationConfig("dev", 4, 1, null, "unit-test"));
 
         room = new Room(10L, "101", 2);
         guest1 = new Guest(1L, "Ivan Ivanov", "+79990001122");

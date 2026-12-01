@@ -7,6 +7,7 @@ public class Booking {
     private Room room;
     private LocalDate checkIn;
     private LocalDate checkOut;
+    private int guestCount;
 
 
     public Booking() {}
@@ -33,4 +34,7 @@ public class Booking {
 
     public LocalDate getCheckOut() { return checkOut; }
     public void setCheckOut(LocalDate checkOut) { this.checkOut = checkOut; }
+
+    public int getGuestCount() { return guestCount; }
+    public void setGuestCount(int guestCount) { this.guestCount = guestCount; }
 }
