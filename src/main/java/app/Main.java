@@ -16,6 +16,7 @@ import java.time.LocalDate;
 public class Main {
     private static final Logger log = LoggerFactory.getLogger(Main.class);
     private static final int DEFAULT_PORT = 8081;
+    private static final String BUILD_MARKER = "lr8-hotel-deploy-2";
 
     public static void main(String[] args) throws Exception {
         try {
@@ -76,6 +77,8 @@ public class Main {
     private static void runDemo() {
         ApplicationConfig config = ApplicationConfig.loadFromEnvironment();
         HotelService service = new HotelService(new InMemoryBookingRepository(), config);
+        System.out.println("Сценарий ЛР8: бронирование номера, версия 2");
+        System.out.println("Сборка: " + BUILD_MARKER);
         System.out.println("Окружение: " + config.getEnvironment());
         System.out.println("Максимум гостей в номере: " + config.getMaxGuestsPerRoom());
         System.out.println("Минимальный срок, суток: " + config.getMinStayDays());
@@ -83,10 +86,12 @@ public class Main {
         System.out.println("Бронирование создано, id=" + booking.getId()
                 + ", гостей=" + booking.getGuestCount()
                 + ", суток=" + config.getMinStayDays());
+        System.out.println("Отказ по числу гостей:");
         expectRejected(service, config, config.getMaxGuestsPerRoom() + 1,
-                config.getMinStayDays(), 40, "Отказ по числу гостей:");
+                config.getMinStayDays(), 40, "LIMIT_GUESTS_OK");
+        System.out.println("Отказ по сроку проживания:");
         expectRejected(service, config, 1, config.getMinStayDays() - 1,
-                80, "Отказ по сроку проживания:");
+                80, "LIMIT_STAY_OK");
         if (config.isAdminTokenConfigured()) {
             service.cancelBooking(booking.getId(), System.getenv(ApplicationConfig.ADMIN_TOKEN_ENV));
             System.out.println("Административная отмена выполнена, значение ключа не печатается");
@@ -94,6 +99,11 @@ public class Main {
             System.out.println("Административная отмена недоступна: "
                     + ApplicationConfig.ADMIN_TOKEN_ENV + " не задан");
         }
+        System.out.println("VERIFY_OK environment=" + config.getEnvironment()
+                + " maxGuests=" + config.getMaxGuestsPerRoom()
+                + " minStay=" + config.getMinStayDays()
+                + " bookingId=" + booking.getId()
+                + " build=" + BUILD_MARKER);
     }
 
     private static void expectRejected(HotelService service,

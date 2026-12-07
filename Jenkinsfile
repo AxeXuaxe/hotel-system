@@ -2,7 +2,15 @@ pipeline {
     agent any
 
     parameters {
-        choice(name: 'APP_ENV', choices: ['dev', 'test'], description: 'Окружение приложения')
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['dev', 'test'],
+            description: 'Выберите окружение для запуска'
+        )
+    }
+
+    environment {
+        DEPLOY_DIR = 'C:\\JenkinsDeploy\\HotelSystem'
     }
 
     triggers {
@@ -49,16 +57,35 @@ pipeline {
         stage('Check Configuration') {
             steps {
                 script {
-                    def selected = params.APP_ENV ?: 'dev'
+                    def selected = params.ENVIRONMENT ?: params.APP_ENV ?: 'dev'
                     if (!(selected in ['dev', 'test'])) {
                         error "Неподдерживаемое окружение: ${selected}. Допустимы только dev и test."
                     }
-                    env.SELECTED_ENV = selected
+                    env.SELECTED_ENV = "${selected}"
                     echo "Selected environment: ${selected}"
+                    echo "Deployment directory: ${env.DEPLOY_DIR}"
                 }
                 withCredentials([string(credentialsId: 'hotel-admin-token', variable: 'APP_ADMIN_TOKEN')]) {
                     bat 'java -Dapp.config=config\\%SELECTED_ENV%.properties -jar target\\hotel-system-1.0-SNAPSHOT.jar check'
                 }
+            }
+        }
+
+        stage('Backup') {
+            steps {
+                bat 'scripts\\backup.cmd'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                bat 'scripts\\deploy.cmd'
+            }
+        }
+
+        stage('Run and Verify') {
+            steps {
+                bat 'scripts\\run-verify.cmd'
             }
         }
     }
