@@ -8,35 +8,51 @@ import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Реестр метрик приложения. Имена без суффикса _total:
- * Prometheus добавит его сам при отдаче счётчика.
+ * Реестр метрик. Счётчик application_operations публикуется с меткой result,
+ * поэтому Prometheus отдаёт application_operations_total{result="success|error"}.
+ * Отдельный счётчик application_errors считает все обнаруженные ошибки,
+ * включая отказ дополнительной операции уведомления.
  */
 public final class AppMetrics {
     private final MeterRegistry registry;
-    private final Counter operations;
+    private final AtomicLong started = new AtomicLong();
     private final Counter successes;
-    private final Counter errors;
+    private final Counter failures;
+    private final Counter detectedErrors;
     private final Counter bookings;
     private final Counter occupied;
     private final Counter bookingErrors;
+    private final Counter notificationErrors;
     private final Timer operationDuration;
 
     private AppMetrics(MeterRegistry registry) {
         this.registry = registry;
-        this.operations = counter(registry, "application_operations",
-                "Number of hotel application operations");
-        this.successes = counter(registry, "application_operations_success",
-                "Number of successful hotel application operations");
-        this.errors = counter(registry, "application_operations_error",
-                "Number of failed hotel application operations");
-        this.bookings = counter(registry, "hotel_bookings",
-                "Number of successfully created room bookings");
-        this.occupied = counter(registry, "hotel_booking_occupied",
-                "Attempts to book a room that is already taken");
-        this.bookingErrors = counter(registry, "hotel_booking_errors",
-                "Booking operations that failed because of invalid data");
+        this.successes = Counter.builder("application_operations")
+                .description("Hotel application operations by result")
+                .tag("result", "success")
+                .register(registry);
+        this.failures = Counter.builder("application_operations")
+                .description("Hotel application operations by result")
+                .tag("result", "error")
+                .register(registry);
+        this.detectedErrors = Counter.builder("application_errors")
+                .description("Errors detected by the hotel application")
+                .register(registry);
+        this.bookings = Counter.builder("hotel_bookings")
+                .description("Number of successfully created room bookings")
+                .register(registry);
+        this.occupied = Counter.builder("hotel_booking_occupied")
+                .description("Attempts to book a room that is already taken")
+                .register(registry);
+        this.bookingErrors = Counter.builder("hotel_booking_errors")
+                .description("Booking operations that failed because of invalid data or rules")
+                .register(registry);
+        this.notificationErrors = Counter.builder("hotel_notification_errors")
+                .description("Failed guest notification attempts")
+                .register(registry);
         this.operationDuration = Timer.builder("application_operation_duration")
                 .description("Duration of hotel application operations")
                 .register(registry);
@@ -58,7 +74,7 @@ public final class AppMetrics {
     }
 
     public void operation() {
-        operations.increment();
+        started.incrementAndGet();
     }
 
     public void success() {
@@ -66,7 +82,8 @@ public final class AppMetrics {
     }
 
     public void error() {
-        errors.increment();
+        failures.increment();
+        detectedErrors.increment();
     }
 
     public void bookingCreated() {
@@ -81,12 +98,17 @@ public final class AppMetrics {
         bookingErrors.increment();
     }
 
+    public void notificationError() {
+        notificationErrors.increment();
+        detectedErrors.increment();
+    }
+
     public void recordDuration(long nanos) {
         operationDuration.record(nanos, TimeUnit.NANOSECONDS);
     }
 
     public long operationsCount() {
-        return (long) operations.count();
+        return started.get();
     }
 
     public long successCount() {
@@ -94,7 +116,11 @@ public final class AppMetrics {
     }
 
     public long errorCount() {
-        return (long) errors.count();
+        return (long) failures.count();
+    }
+
+    public long detectedErrorCount() {
+        return (long) detectedErrors.count();
     }
 
     public long bookingsCount() {
@@ -109,13 +135,11 @@ public final class AppMetrics {
         return (long) bookingErrors.count();
     }
 
-    public long durationCount() {
-        return operationDuration.count();
+    public long notificationErrorsCount() {
+        return (long) notificationErrors.count();
     }
 
-    private static Counter counter(MeterRegistry registry, String name, String description) {
-        return Counter.builder(name)
-                .description(description)
-                .register(registry);
+    public long durationCount() {
+        return operationDuration.count();
     }
 }

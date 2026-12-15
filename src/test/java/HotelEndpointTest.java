@@ -43,6 +43,8 @@ public class HotelEndpointTest {
 
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("application_operations_total"));
+        assertTrue(response.body().contains("result=\"success\""));
+        assertTrue(response.body().contains("application_errors_total"));
         assertTrue(response.body().contains("hotel_bookings_total"));
         assertTrue(response.body().contains("application_operation_duration_seconds_count"));
         assertTrue(metric(response.body(), "hotel_bookings_total") >= 1.0);

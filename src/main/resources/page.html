@@ -85,8 +85,10 @@
     __MESSAGE_BLOCK__
     <section class="cards">
         <article class="card"><span>application_operations_total</span><strong>__OPERATIONS__</strong></article>
-        <article class="card"><span>application_operations_success_total</span><strong>__SUCCESS__</strong></article>
-        <article class="card"><span>application_operations_error_total</span><strong>__ERRORS__</strong></article>
+        <article class="card"><span>result=success</span><strong>__SUCCESS__</strong></article>
+        <article class="card"><span>result=error</span><strong>__ERRORS__</strong></article>
+        <article class="card"><span>application_errors_total</span><strong>__DETECTED_ERRORS__</strong></article>
+        <article class="card"><span>hotel_notification_errors_total</span><strong>__NOTIFICATION_ERRORS__</strong></article>
         <article class="card"><span>hotel_bookings_total</span><strong>__BOOKINGS__</strong></article>
         <article class="card"><span>hotel_booking_occupied_total</span><strong>__OCCUPIED__</strong></article>
         <article class="card"><span>hotel_booking_errors_total</span><strong>__BOOKING_ERRORS__</strong></article>
@@ -158,6 +160,34 @@
                 <input type="hidden" name="checkIn" value="2026-12-01">
                 <input type="hidden" name="checkOut" value="2026-12-02">
                 <button class="danger" type="submit">Ошибка: срок 1 сутки меньше минимума</button>
+            </form>
+            <form method="post" action="/bookings">
+                <input type="hidden" name="guestName" value="Negative Guests">
+                <input type="hidden" name="phone" value="+79990000004">
+                <input type="hidden" name="roomNumber" value="102">
+                <input type="hidden" name="guestCount" value="-1">
+                <input type="hidden" name="checkIn" value="2027-02-01">
+                <input type="hidden" name="checkOut" value="2027-02-05">
+                <button class="danger" type="submit">Ошибка: отрицательное число гостей</button>
+            </form>
+            <form method="post" action="/bookings">
+                <input type="hidden" name="guestName" value="Zero Guests">
+                <input type="hidden" name="phone" value="+79990000005">
+                <input type="hidden" name="roomNumber" value="102">
+                <input type="hidden" name="guestCount" value="0">
+                <input type="hidden" name="checkIn" value="2027-03-01">
+                <input type="hidden" name="checkOut" value="2027-03-05">
+                <button class="danger" type="submit">Ошибка: ноль гостей</button>
+            </form>
+            <form method="post" action="/bookings">
+                <input type="hidden" name="guestName" value="Notify Fail">
+                <input type="hidden" name="phone" value="+79990000006">
+                <input type="hidden" name="roomNumber" value="104">
+                <input type="hidden" name="guestCount" value="1">
+                <input type="hidden" name="checkIn" value="2027-04-01">
+                <input type="hidden" name="checkOut" value="2027-04-06">
+                <input type="hidden" name="simulateNotificationFailure" value="true">
+                <button class="danger" type="submit">Сбой уведомления, бронь сохраняется</button>
             </form>
             <a class="link-btn danger" href="/bookings?id=999">Ошибка: бронирование 999 не найдено</a>
         </div>

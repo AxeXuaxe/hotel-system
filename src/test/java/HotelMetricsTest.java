@@ -46,6 +46,9 @@ public class HotelMetricsTest {
         assertEquals(1L, metrics.durationCount());
         String scrape = metrics.scrape();
         assertTrue(scrape.contains("application_operations_total"));
+        assertTrue(scrape.contains("result=\"success\""));
+        assertTrue(scrape.contains("result=\"error\""));
+        assertTrue(scrape.contains("application_errors_total"));
         assertTrue(scrape.contains("hotel_bookings_total"));
         assertFalse(scrape.contains("application_operations_total_total"));
     }

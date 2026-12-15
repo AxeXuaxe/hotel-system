@@ -14,4 +14,6 @@ public interface BookingRepository {
     boolean deleteById(Long id);
 
     List<Booking> findBookingsForRoomBetween(Room room, LocalDate from, LocalDate to);
+
+    int count();
 }

@@ -12,6 +12,7 @@ import repository.BookingRepository;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class HotelService {
     private static final Logger log = LoggerFactory.getLogger(HotelService.class);
@@ -19,22 +20,40 @@ public class HotelService {
     private final BookingRepository bookingRepository;
     private final ApplicationConfig config;
     private final AppMetrics metrics;
+    private final NotificationService notificationService;
+    private final AtomicBoolean failNextNotification = new AtomicBoolean();
 
     public HotelService(BookingRepository bookingRepository, ApplicationConfig config) {
-        this(bookingRepository, config, AppMetrics.inMemory());
+        this(bookingRepository, config, AppMetrics.inMemory(), new ConsoleNotificationService());
     }
 
     public HotelService(BookingRepository bookingRepository, ApplicationConfig config, AppMetrics metrics) {
+        this(bookingRepository, config, metrics, new ConsoleNotificationService());
+    }
+
+    public HotelService(BookingRepository bookingRepository,
+                        ApplicationConfig config,
+                        AppMetrics metrics,
+                        NotificationService notificationService) {
         if (config == null) {
             throw new IllegalArgumentException("Application configuration is required.");
+        }
+        if (notificationService == null) {
+            throw new IllegalArgumentException("Notification service is required.");
         }
         this.bookingRepository = bookingRepository;
         this.config = config;
         this.metrics = metrics;
+        this.notificationService = notificationService;
     }
 
     public ApplicationConfig getConfig() {
         return config;
+    }
+
+    public void failNextNotification() {
+        failNextNotification.set(true);
+        log.warn("Next guest notification will fail: controlled simulation");
     }
 
     public Booking createBooking(Long idIfNeeded,
@@ -54,7 +73,7 @@ public class HotelService {
         long started = System.nanoTime();
         metrics.operation();
         log.info(
-                "Booking request received: guestId={}, roomNumber={}, guests={}, checkIn={}, checkOut={}",
+                "Booking started: guestId={}, roomNumber={}, guests={}, checkIn={}, checkOut={}",
                 guest == null ? null : guest.getId(),
                 room == null ? null : room.getNumber(),
                 guestCount,
@@ -66,7 +85,7 @@ public class HotelService {
             } catch (IllegalArgumentException ex) {
                 metrics.error();
                 metrics.bookingError();
-                log.error("Booking operation failed: {}", ex.getMessage());
+                log.warn(rejectionMessage(ex, guestCount));
                 throw ex;
             }
 
@@ -76,7 +95,7 @@ public class HotelService {
                 metrics.error();
                 metrics.roomOccupied();
                 log.warn(
-                        "Room {} is already booked for dates {} - {}",
+                        "Not enough free rooms: room {} is already booked for dates {} - {}",
                         room.getNumber(),
                         checkIn,
                         checkOut);
@@ -95,12 +114,13 @@ public class HotelService {
                 metrics.success();
                 metrics.bookingCreated();
                 log.info(
-                        "Booking created: id={}, guestId={}, roomNumber={}, guests={}, nights={}",
+                        "Booking completed successfully: id={}, guestId={}, roomNumber={}, guests={}, nights={}",
                         saved.getId(),
                         guest.getId(),
                         room.getNumber(),
                         guestCount,
                         ChronoUnit.DAYS.between(checkIn, checkOut));
+                deliverNotification(saved);
                 return saved;
             } catch (RuntimeException ex) {
                 metrics.error();
@@ -109,6 +129,7 @@ public class HotelService {
                 throw ex;
             }
         } finally {
+            failNextNotification.set(false);
             metrics.recordDuration(System.nanoTime() - started);
         }
     }
@@ -174,18 +195,36 @@ public class HotelService {
         }
     }
 
+    private void deliverNotification(Booking saved) {
+        boolean forceFail = failNextNotification.getAndSet(false);
+        String message = "Booking confirmed: id=" + saved.getId();
+        try {
+            if (forceFail) {
+                throw new IllegalStateException("Notification service is unavailable");
+            }
+            notificationService.sendNotification(message);
+            log.info("Guest notification completed: bookingId={}", saved.getId());
+        } catch (IllegalStateException ex) {
+            metrics.notificationError();
+            log.error(
+                    "Notification service failed, booking remains valid: bookingId={}, reason={}",
+                    saved.getId(),
+                    ex.getMessage());
+        }
+    }
+
     private void validate(Guest guest, Room room, LocalDate checkIn, LocalDate checkOut, int guestCount) {
         if (guest == null || room == null || checkIn == null || checkOut == null) {
             throw new IllegalArgumentException("Guest, room and dates must be provided.");
+        }
+        if (guestCount <= 0) {
+            throw new IllegalArgumentException("Guest count must be positive.");
         }
         if (checkOut.isBefore(checkIn) || checkOut.isEqual(checkIn)) {
             throw new IllegalArgumentException("checkOut must be after checkIn.");
         }
         if (room.getCapacity() <= 0) {
             throw new IllegalArgumentException("Room capacity must be positive.");
-        }
-        if (guestCount <= 0) {
-            throw new IllegalArgumentException("Guest count must be positive.");
         }
         if (guestCount > config.getMaxGuestsPerRoom()) {
             throw new IllegalArgumentException(
@@ -196,5 +235,16 @@ public class HotelService {
             throw new IllegalArgumentException(
                     "Stay length is shorter than the configured minimum of " + config.getMinStayDays() + " days.");
         }
+    }
+
+    private static String rejectionMessage(IllegalArgumentException ex, int guestCount) {
+        String message = ex.getMessage() == null ? "" : ex.getMessage();
+        if (message.contains("Guest count must be positive")) {
+            return "Invalid guest count: " + guestCount;
+        }
+        if (message.contains("exceeds the configured limit") || message.contains("Stay length is shorter")) {
+            return "Booking rejected by business rule: " + message;
+        }
+        return "Invalid booking input: " + message;
     }
 }

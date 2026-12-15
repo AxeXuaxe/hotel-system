@@ -44,6 +44,11 @@ public class InMemoryBookingRepository implements BookingRepository {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public int count() {
+        return storage.size();
+    }
+
     private boolean overlaps(LocalDate aStart, LocalDate aEnd, LocalDate bStart, LocalDate bEnd) {
         return !aStart.isAfter(bEnd.minusDays(1)) && !bStart.isAfter(aEnd.minusDays(1));
     }

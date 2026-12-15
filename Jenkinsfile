@@ -42,6 +42,13 @@ pipeline {
             }
         }
 
+        stage('Reliability Testing') {
+            steps {
+                echo 'Running reliability tests...'
+                bat 'mvn -B test -Dreliability.exclude=none -Dtest=HotelReliabilityTest'
+            }
+        }
+
         stage('Package') {
             steps {
                 bat 'mvn -B package -DskipTests'

@@ -161,10 +161,19 @@ public class HotelServer {
         }
 
         Guest guest = new Guest(guestIds.getAndIncrement(), guestName, phone);
+        boolean simulateNotificationFailure = "true".equals(form.get("simulateNotificationFailure"));
+        if (simulateNotificationFailure) {
+            hotelService.failNextNotification();
+        }
         try {
+            long notificationsBefore = metrics.notificationErrorsCount();
             Booking booking = hotelService.createBooking(null, guest, room, inDate, outDate, guestCount);
             String text = "Бронирование создано. Номер заявки: " + booking.getId()
                     + ", комната " + room.getNumber() + ".";
+            if (metrics.notificationErrorsCount() > notificationsBefore) {
+                text = "Бронирование " + booking.getId()
+                        + " создано. Уведомление недоступно, заявка осталась корректной.";
+            }
             writeHtml(exchange, 200, render("ok", text));
         } catch (IllegalStateException ex) {
             writeHtml(exchange, 409, render("error", "Номер уже забронирован на выбранные даты."));
@@ -259,6 +268,8 @@ public class HotelServer {
                 .replace("__BOOKINGS__", Long.toString(metrics.bookingsCount()))
                 .replace("__OCCUPIED__", Long.toString(metrics.occupiedCount()))
                 .replace("__BOOKING_ERRORS__", Long.toString(metrics.bookingErrorsCount()))
+                .replace("__DETECTED_ERRORS__", Long.toString(metrics.detectedErrorCount()))
+                .replace("__NOTIFICATION_ERRORS__", Long.toString(metrics.notificationErrorsCount()))
                 .replace("__ENVIRONMENT__", escape(config.getEnvironment()))
                 .replace("__MAX_GUESTS__", Integer.toString(config.getMaxGuestsPerRoom()))
                 .replace("__MIN_STAY__", Integer.toString(config.getMinStayDays()))
